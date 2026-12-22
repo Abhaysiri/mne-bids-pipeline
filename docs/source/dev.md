@@ -32,6 +32,7 @@
 
 ### :bug: Bug fixes
 
+- Fixed the subject report keeping only the last contrast's figure in the "Decoding: time-by-time" section when several contrasts are configured (#1342 by @Abhaysiri)
 - Fixed ICA fitting crashing for a session that lacks a run present in another session of the same subject: the step looked up the runs of all of the subject's sessions instead of only the current one (#1339 by @funkekaiser)
 - Fixed config validation of subject/session dicts: [`ssp_ecg_channel`][mne_bids_pipeline._config.ssp_ecg_channel] now accepts the documented `"default"` key, and a missing subject in [`eog_channels`][mne_bids_pipeline._config.eog_channels] now raises an informative error instead of crashing (#1338 by @larsoner)
 - Fixed bug where the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for the empty-room or resting-state noise covariance) did not have [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] applied (#1323 by @larsoner)

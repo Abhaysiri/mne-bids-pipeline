@@ -267,7 +267,9 @@ def run_time_decoding(
 
         section = "Decoding: time-by-time"
         for contrast in cfg.contrasts:
-            prefix, extra_tags = _get_prefix_tags(cfg=cfg, task=task, contrast=contrast)
+            prefix, extra_tags = _get_prefix_tags(
+                cfg=cfg, task=task, contrast=contrast, add_contrast=True
+            )
             cond_1, cond_2 = contrast
             a_vs_b = f"{cond_1}+{cond_2}".replace(op.sep, "")
             tags = ("epochs", "contrast", "decoding") + extra_tags

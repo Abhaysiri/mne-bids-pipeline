@@ -1,10 +1,17 @@
 """Tests for decoding edge cases."""
 
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+
 import matplotlib.pyplot as plt
+import mne
 import numpy as np
 import pytest
+from mne_bids import BIDSPath
 
 from mne_bids_pipeline import _decoding
+from mne_bids_pipeline.steps.sensor import _03_decoding_time_by_time as time_by_time
 from mne_bids_pipeline.steps.sensor import _99_group_average as group_average
 
 
@@ -92,3 +99,58 @@ def test_logreg_no_warnings(solver: str) -> None:
     y = np.arange(len(X)) % 2
     clf = _decoding.LogReg(random_state=0, solver=solver).fit(X, y)
     assert clf.score(X, y) > 0.5
+
+
+@pytest.mark.parametrize("time_generalization", [False, True])
+def test_time_by_time_report_keeps_all_contrasts(
+    time_generalization: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each contrast should keep its own figure in the report."""
+    report = mne.Report()
+    monkeypatch.setattr(time_by_time, "_open_report", lambda **k: nullcontext(report))
+    info = mne.create_info(["Cz", "Pz"], 100.0, "eeg")
+    epochs = mne.EpochsArray(
+        np.zeros((6, 2, 5)),
+        info,
+        events=np.c_[np.arange(6) * 10, np.zeros(6, int), np.repeat([1, 2, 3], 2)],
+        event_id=dict(a=1, b=2, c=3),
+    )
+    fname = BIDSPath(
+        subject="01", suffix="epo", extension=".fif", datatype="eeg", root=tmp_path,
+        check=False,
+    )  # fmt: skip
+    fname.mkdir()
+    epochs.save(fname.fpath)
+    cfg = SimpleNamespace(
+        conditions=dict(a="a", b="b", c="c"),
+        contrasts=[("a", "b"), ("a", "c")],
+        all_tasks=[None],
+        analyze_channels="all",
+        ch_types=["eeg"],
+        eeg_reference="average",
+        decoding_metric="roc_auc",
+        decoding_n_splits=5,  # too few epochs, so no classifier is fitted
+        decoding_time_decim=1,
+        decoding_time_generalization=time_generalization,
+        decoding_time_generalization_decim=1,
+    )
+    for cond_1, cond_2 in cfg.contrasts:
+        time_by_time.run_time_decoding.__wrapped__(
+            cfg=cfg,
+            exec_params=SimpleNamespace(
+                parallel_backend="loky",
+                n_jobs=1,
+                deriv_root=tmp_path,
+                memory_file_method="mtime",
+            ),
+            subject="01",
+            session=None,
+            task=None,
+            condition1=cond_1,
+            condition2=cond_2,
+            in_files=dict(epochs=fname),
+        )
+
+    titles = [element.name for element in report._content]  # grouped by section
+    for contrast in ("a vs. b", "a vs. c"):
+        assert f"Decoding over time: {contrast}" in titles
